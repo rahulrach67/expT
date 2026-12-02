@@ -19,8 +19,15 @@ export class Budgets {
   protected readonly showSetForm = signal(false);
 
   protected readonly categories = [
-    'Food', 'Travel', 'Utilities', 'Shopping', 
-    'Entertainment', 'Healthcare', 'Groceries', 'Personal', 'Other'
+    'Food',
+    'Travel',
+    'Utilities',
+    'Shopping',
+    'Entertainment',
+    'Healthcare',
+    'Groceries',
+    'Personal',
+    'Other',
   ];
 
   protected readonly budgetForm = new FormGroup({
@@ -46,6 +53,25 @@ export class Budgets {
     return Math.min(100, Math.round((this.totalSpent() / total) * 100));
   });
 
+  protected readonly remainingDaysInMonth = computed(() => {
+    const now = new Date();
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    return Math.max(1, lastDay - now.getDate() + 1);
+  });
+
+  protected readonly dailySafeSpend = computed(() => {
+    return Math.round(this.totalRemaining() / this.remainingDaysInMonth());
+  });
+
+  protected readonly alertBudgets = computed(() => {
+    return this.budgets().filter((b) => b.percentage >= 85);
+  });
+
+  protected readonly unbudgetedCategories = computed(() => {
+    const existing = new Set(this.budgets().map((b) => b.category.toLowerCase()));
+    return this.categories.filter((c) => !existing.has(c.toLowerCase()));
+  });
+
   constructor() {
     this.loadBudgets();
   }
@@ -65,8 +91,8 @@ export class Budgets {
     });
   }
 
-  toggleSetForm(existing?: Budget): void {
-    if (this.showSetForm() && !existing) {
+  toggleSetForm(existing?: Budget, presetCategory?: string): void {
+    if (this.showSetForm() && !existing && !presetCategory) {
       this.showSetForm.set(false);
       return;
     }
@@ -78,7 +104,7 @@ export class Budgets {
       });
     } else {
       this.budgetForm.reset({
-        category: 'Food',
+        category: presetCategory ?? 'Food',
         monthly_limit: null,
       });
     }

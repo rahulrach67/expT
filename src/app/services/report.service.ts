@@ -32,12 +32,16 @@ export interface ReportsSummary {
   }>;
 }
 
+export type ReportPeriod = 'month' | '3months' | 'all';
+
 @Injectable({ providedIn: 'root' })
 export class ReportService {
   private readonly http = inject(HttpClient);
   private readonly apiUrl = `${environment.apiUrl.replace(/\/+$/, '')}${environment.apiUrl.endsWith('/api') ? '' : '/api'}/reports`;
 
-  getSummary(): Observable<ReportsSummary> {
-    return this.http.get<ReportsSummary>(`${this.apiUrl}/summary`);
+  getSummary(period: ReportPeriod = 'all'): Observable<ReportsSummary> {
+    return this.http.get<ReportsSummary>(`${this.apiUrl}/summary`, {
+      params: { period },
+    });
   }
 }

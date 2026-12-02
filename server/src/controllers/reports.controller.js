@@ -9,6 +9,14 @@ async function getReportsSummary(req, res) {
     return;
   }
 
+  const period = String(req.query.period || 'all').toLowerCase();
+  let dateFilter = '';
+  if (period === 'month') {
+    dateFilter = "AND date >= date_trunc('month', CURRENT_DATE)";
+  } else if (period === '3months') {
+    dateFilter = "AND date >= (date_trunc('month', CURRENT_DATE) - INTERVAL '2 months')";
+  }
+
   try {
     // 1. Overall totals for this user
     const totalsRes = await pool.query(
@@ -17,7 +25,7 @@ async function getReportsSummary(req, res) {
         COALESCE(SUM(CASE WHEN type = 'Expense' THEN amount ELSE 0 END), 0)::float AS total_expenses,
         COUNT(*)::int AS total_transactions
       FROM transactions
-      WHERE user_id = $1`,
+      WHERE user_id = $1 ${dateFilter}`,
       [userId]
     );
 
@@ -33,7 +41,7 @@ async function getReportsSummary(req, res) {
         SUM(amount)::float AS total,
         COUNT(*)::int AS count
       FROM transactions
-      WHERE type = 'Expense' AND user_id = $1
+      WHERE type = 'Expense' AND user_id = $1 ${dateFilter}
       GROUP BY category
       ORDER BY total DESC`,
       [userId]
@@ -54,7 +62,7 @@ async function getReportsSummary(req, res) {
         COALESCE(SUM(CASE WHEN type = 'Expense' THEN amount ELSE 0 END), 0)::float AS payments,
         COALESCE(SUM(CASE WHEN type = 'Income' THEN amount ELSE 0 END), 0)::float AS receipts
       FROM transactions
-      WHERE user_id = $1
+      WHERE user_id = $1 ${dateFilter}
       GROUP BY date_trunc('month', date)
       ORDER BY sort_month ASC
       LIMIT 6`,
@@ -65,7 +73,7 @@ async function getReportsSummary(req, res) {
     const recentRes = await pool.query(
       `SELECT id, title, amount::float, type, category, TO_CHAR(date, 'YYYY-MM-DD') as date
       FROM transactions
-      WHERE user_id = $1
+      WHERE user_id = $1 ${dateFilter}
       ORDER BY date DESC, id DESC
       LIMIT 5`,
       [userId]

@@ -7,19 +7,24 @@
 				<h1>Financial Reports</h1>
 				<p class="subtitle">Comprehensive overview of your earnings, cashflow, and spending patterns.</p>
 			</div>
-			<div class="period-toggle">
-				<button 
-					type="button" 
-					[class.active]="selectedPeriod() === 'This Month'"
-					(click)="selectedPeriod.set('This Month')">This Month</button>
-				<button 
-					type="button" 
-					[class.active]="selectedPeriod() === 'Last 3 Months'"
-					(click)="selectedPeriod.set('Last 3 Months')">Last 3 Months</button>
-				<button 
-					type="button" 
-					[class.active]="selectedPeriod() === 'All Time'"
-					(click)="selectedPeriod.set('All Time')">All Time</button>
+			<div class="header-controls">
+				<div class="period-toggle" role="group" aria-label="Report time period">
+					<button
+						type="button"
+						[class.active]="selectedPeriod() === 'This Month'"
+						(click)="selectPeriod('This Month')">This Month</button>
+					<button
+						type="button"
+						[class.active]="selectedPeriod() === 'Last 3 Months'"
+						(click)="selectPeriod('Last 3 Months')">Last 3 Months</button>
+					<button
+						type="button"
+						[class.active]="selectedPeriod() === 'All Time'"
+						(click)="selectPeriod('All Time')">All Time</button>
+				</div>
+				<button type="button" class="print-btn" (click)="printReport()" title="Print or save as PDF">
+					⎙ Print / PDF
+				</button>
 			</div>
 		</header>
 
@@ -59,7 +64,9 @@
 					<span class="card-icon purple">%</span>
 					<p>Savings Rate</p>
 					<strong>{{ data.summary.savingsRate }}%</strong>
-					<small class="positive">Income retained</small>
+					<small [class.positive]="data.summary.savingsRate >= 20" [class.negative]="data.summary.savingsRate < 20">
+						{{ data.summary.savingsRate >= 20 ? 'Healthy retention' : 'Below 20% target' }}
+					</small>
 				</article>
 			</section>
 
@@ -70,57 +77,93 @@
 					<div class="card-heading">
 						<div>
 							<h2>Cashflow Trends</h2>
-							<p>Comparison of payments and receipts over recent months.</p>
+							<p>Comparison of payments and receipts over {{ selectedPeriod().toLowerCase() }}.</p>
 						</div>
 						<div class="legend">
-							<span class="key-payment"></span> Payments
-							<span class="key-receipt"></span> Receipts
+							<span class="legend-item"><i class="key-payment"></i> Payments</span>
+							<span class="legend-item"><i class="key-receipt"></i> Receipts</span>
 						</div>
 					</div>
 
-					<div class="chart-container">
-						<div class="chart-bars">
-							@for (trend of data.monthlyTrends; track trend.month) {
-								<div class="month-col">
-									<div class="bar-pair">
-										<div 
-											class="bar payment" 
-											[style.height.%]="getBarHeight(trend.payments)"
-											[title]="'Payments: ₹' + trend.payments"></div>
-										<div 
-											class="bar receipt" 
-											[style.height.%]="getBarHeight(trend.receipts)"
-											[title]="'Receipts: ₹' + trend.receipts"></div>
+					@if (data.monthlyTrends.length === 0) {
+						<div class="empty-panel">No cashflow data available for this period.</div>
+					} @else {
+						<div class="chart-container">
+							<div class="chart-bars">
+								@for (trend of data.monthlyTrends; track trend.month) {
+									<div class="month-col">
+										<div class="bar-pair">
+											<div
+												class="bar payment"
+												[style.height.%]="getBarHeight(trend.payments)"
+												[attr.data-tooltip]="'Payments: ₹' + trend.payments.toLocaleString('en-IN')"></div>
+											<div
+												class="bar receipt"
+												[style.height.%]="getBarHeight(trend.receipts)"
+												[attr.data-tooltip]="'Receipts: ₹' + trend.receipts.toLocaleString('en-IN')"></div>
+										</div>
+										<span class="col-label">{{ trend.month }}</span>
 									</div>
-									<span class="col-label">{{ trend.month }}</span>
-								</div>
-							}
+								}
+							</div>
 						</div>
-					</div>
+					}
 				</article>
 
-				<!-- Category Distribution Breakdown -->
+				<!-- Category Distribution Breakdown with SVG Donut -->
 				<article class="category-card">
 					<div class="card-heading">
 						<div>
 							<h2>Spending by Category</h2>
-							<p>Expense allocation across all logged categories.</p>
+							<p>Expense allocation across logged categories.</p>
 						</div>
 					</div>
 
-					<div class="cat-list">
-						@for (cat of data.categoryBreakdown; track cat.category) {
-							<div class="cat-item">
-								<div class="cat-info">
-									<span class="cat-name">{{ cat.category }}</span>
-									<span class="cat-amount">₹{{ cat.total.toLocaleString('en-IN') }} <small>({{ cat.percentage }}%)</small></span>
-								</div>
-								<div class="meter-bar">
-									<div class="meter-fill" [style.width.%]="cat.percentage"></div>
+					@if (data.categoryBreakdown.length === 0) {
+						<div class="empty-panel">No expense categories logged for this period.</div>
+					} @else {
+						<div class="donut-layout">
+							<div class="donut-wrap">
+								<svg viewBox="0 0 140 140" class="donut-svg" aria-label="Category spending donut chart">
+									<circle cx="70" cy="70" r="56" fill="none" stroke="#edf2ee" stroke-width="18" />
+									@for (seg of donutSegments(); track seg.category) {
+										<circle
+											cx="70"
+											cy="70"
+											r="56"
+											fill="none"
+											[attr.stroke]="seg.color"
+											stroke-width="18"
+											[attr.stroke-dasharray]="seg.dashArray"
+											[attr.stroke-dashoffset]="seg.dashOffset"
+											transform="rotate(-90 70 70)"
+										/>
+									}
+								</svg>
+								<div class="donut-center">
+									<small>Outflow</small>
+									<strong>₹{{ data.summary.totalExpenses.toLocaleString('en-IN') }}</strong>
 								</div>
 							</div>
-						}
-					</div>
+
+							<div class="cat-list">
+								@for (cat of data.categoryBreakdown; track cat.category; let i = $index) {
+									<div class="cat-item">
+										<div class="cat-info">
+											<span class="cat-name">
+												<i class="cat-dot" [style.background]="getCategoryColor(i)"></i>
+												{{ cat.category }}
+											</span>
+											<span class="cat-amount">₹{{ cat.total.toLocaleString('en-IN') }} <small>({{ cat.percentage }}%)</small></span>
+										</div>
+										<div class="meter-bar">
+											<div class="meter-fill" [style.width.%]="cat.percentage" [style.background]="getCategoryColor(i)"></div>
+										</div>
+									</div>
+								}
+							</div>
+						</div>
+					}
 				</article>
 			</section>
 
@@ -131,23 +174,28 @@
 						<span class="insight-icon">💡</span>
 						<div>
 							<h3>Financial Health Analysis</h3>
-							<p>Key takeaways based on current volume and velocity.</p>
+							<p>Key takeaways based on {{ selectedPeriod().toLowerCase() }} volume.</p>
 						</div>
 					</div>
 					<ul class="insight-bullets">
 						<li>
-							<strong>Savings Efficiency:</strong> Your savings rate stands at <b>{{ data.summary.savingsRate }}%</b>, well above the recommended 20% benchmark.
-						</li>
-						<li>
-							<strong>Top Expense Driver:</strong> 
-							@if (data.categoryBreakdown.length > 0) {
-								<b>{{ data.categoryBreakdown[0].category }}</b> represents your single largest expense category at <b>{{ data.categoryBreakdown[0].percentage }}%</b> of total spend.
+							<strong>Savings Efficiency:</strong> Your savings rate stands at <b>{{ data.summary.savingsRate }}%</b>,
+							@if (data.summary.savingsRate >= 20) {
+								above the recommended 20% benchmark.
 							} @else {
-								No expenses logged yet.
+								which is below the 20% benchmark — consider trimming top discretionary categories.
 							}
 						</li>
 						<li>
-							<strong>Transaction Velocity:</strong> You have recorded <b>{{ data.summary.totalTransactions }} transactions</b> across all accounts.
+							<strong>Top Expense Driver:</strong>
+							@if (data.categoryBreakdown.length > 0) {
+								<b>{{ data.categoryBreakdown[0].category }}</b> represents your single largest expense category at <b>{{ data.categoryBreakdown[0].percentage }}%</b> of total spend.
+							} @else {
+								No expenses logged in this period.
+							}
+						</li>
+						<li>
+							<strong>Transaction Velocity:</strong> You have recorded <b>{{ data.summary.totalTransactions }} transactions</b> during this period.
 						</li>
 					</ul>
 				</article>
@@ -156,22 +204,26 @@
 					<div class="card-heading">
 						<div>
 							<h3>Recent Ledger Activity</h3>
-							<p>Latest 5 transactions synchronized with reports.</p>
+							<p>Latest 5 transactions in {{ selectedPeriod().toLowerCase() }}.</p>
 						</div>
 					</div>
-					<div class="recent-list">
-						@for (tx of data.recentTransactions; track tx.id) {
-							<div class="recent-item">
-								<div>
-									<strong>{{ tx.title }}</strong>
-									<small>{{ tx.category }} • {{ tx.date }}</small>
+					@if (data.recentTransactions.length === 0) {
+						<p class="empty-recent">No transactions found for this period.</p>
+					} @else {
+						<div class="recent-list">
+							@for (tx of data.recentTransactions; track tx.id) {
+								<div class="recent-item">
+									<div>
+										<strong>{{ tx.title }}</strong>
+										<small>{{ tx.category }} • {{ tx.date }}</small>
+									</div>
+									<b [class.positive]="tx.type === 'Income'" [class.negative]="tx.type === 'Expense'">
+										{{ tx.type === 'Income' ? '+' : '-' }}₹{{ tx.amount.toLocaleString('en-IN') }}
+									</b>
 								</div>
-								<b [class.positive]="tx.type === 'Income'" [class.negative]="tx.type === 'Expense'">
-									{{ tx.type === 'Income' ? '+' : '-' }}₹{{ tx.amount.toLocaleString('en-IN') }}
-								</b>
-							</div>
-						}
-					</div>
+							}
+						</div>
+					}
 				</article>
 			</section>
 		}

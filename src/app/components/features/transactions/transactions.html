@@ -5,16 +5,25 @@
 			<div>
 				<p class="eyebrow">Workspace / Activity</p>
 				<h1>Transactions</h1>
-				<p class="subtitle">Record and manage your incoming and outgoing financial transactions.</p>
+				<p class="subtitle">Record, edit, filter, and export your incoming and outgoing transactions.</p>
 			</div>
-			<button class="primary-button" type="button" (click)="toggleAddForm()">
-				<span aria-hidden="true">{{ showAddForm() ? '✕' : '+' }}</span>
-				{{ showAddForm() ? 'Close' : 'Add Transaction' }}
-			</button>
+			<div class="header-actions">
+				<button class="secondary-button" type="button" (click)="exportCsv()" [disabled]="filteredTransactions().length === 0">
+					↓ Export CSV
+				</button>
+				<button class="primary-button" type="button" (click)="toggleAddForm()">
+					<span aria-hidden="true">{{ showAddForm() && !editingId() ? '✕' : '+' }}</span>
+					{{ showAddForm() && !editingId() ? 'Close' : 'Add Transaction' }}
+				</button>
+			</div>
 		</header>
 
 		@if (errorMessage()) {
 			<div class="error-banner" role="alert">{{ errorMessage() }}</div>
+		}
+
+		@if (successMessage()) {
+			<div class="success-banner" role="status">✓ {{ successMessage() }}</div>
 		}
 
 		<!-- Summary Cards -->
@@ -41,13 +50,13 @@
 			</article>
 		</section>
 
-		<!-- Add Transaction Panel -->
+		<!-- Add / Edit Transaction Panel -->
 		@if (showAddForm()) {
 			<section class="add-panel">
 				<div class="panel-heading">
 					<div>
-						<h2>Add New Transaction</h2>
-						<p>Record a payment or incoming credit.</p>
+						<h2>{{ editingId() ? 'Edit Transaction' : 'Add New Transaction' }}</h2>
+						<p>{{ editingId() ? 'Update details for the selected entry.' : 'Record a payment or incoming credit.' }}</p>
 					</div>
 				</div>
 				<form [formGroup]="txForm" (ngSubmit)="saveTransaction()">
@@ -58,7 +67,7 @@
 						</div>
 						<div class="field">
 							<label for="amount">Amount (₹)</label>
-							<input id="amount" type="number" formControlName="amount" placeholder="e.g. 1500" min="1" />
+							<input id="amount" type="number" formControlName="amount" placeholder="e.g. 1500" min="1" step="any" />
 						</div>
 						<div class="field">
 							<label for="type">Type</label>
@@ -85,9 +94,9 @@
 						</div>
 					</div>
 					<div class="form-actions">
-						<button type="button" class="cancel-button" (click)="toggleAddForm()">Cancel</button>
+						<button type="button" class="cancel-button" (click)="cancelForm()">Cancel</button>
 						<button type="submit" class="submit-button" [disabled]="isSaving()">
-							{{ isSaving() ? 'Saving...' : 'Save Transaction' }}
+							{{ isSaving() ? 'Saving...' : editingId() ? 'Update Transaction' : 'Save Transaction' }}
 						</button>
 					</div>
 				</form>
@@ -98,34 +107,42 @@
 		<section class="table-card">
 			<div class="toolbar">
 				<div class="search-box">
-					<span aria-hidden="true">🔍</span>
-					<input 
-						type="text" 
-						placeholder="Search by title, category, or notes..." 
-						[value]="searchQuery()" 
-						(input)="searchQuery.set($any($event.target).value)" 
+					<span aria-hidden="true">
+						<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2">
+							<circle cx="11" cy="11" r="8" />
+							<path d="m21 21-4.3-4.3" />
+						</svg>
+					</span>
+					<input
+						type="text"
+						placeholder="Search by title, category, or notes..."
+						[value]="searchQuery()"
+						(input)="searchQuery.set($any($event.target).value)"
 					/>
 				</div>
 				<div class="filters">
 					<div class="type-pill-group">
-						<button 
-							type="button" 
-							[class.active]="filterType() === 'All'" 
-							(click)="filterType.set('All')">All</button>
-						<button 
-							type="button" 
-							[class.active]="filterType() === 'Expense'" 
-							(click)="filterType.set('Expense')">Expenses</button>
-						<button 
-							type="button" 
-							[class.active]="filterType() === 'Income'" 
-							(click)="filterType.set('Income')">Income</button>
+						<button type="button" [class.active]="filterType() === 'All'" (click)="filterType.set('All')">All</button>
+						<button type="button" [class.active]="filterType() === 'Expense'" (click)="filterType.set('Expense')">Expenses</button>
+						<button type="button" [class.active]="filterType() === 'Income'" (click)="filterType.set('Income')">Income</button>
 					</div>
-					<select [value]="filterCategory()" (change)="filterCategory.set($any($event.target).value)">
+					<select [value]="filterCategory()" (change)="filterCategory.set($any($event.target).value)" aria-label="Filter by category">
 						<option value="All">All Categories</option>
 						@for (cat of categories; track cat) {
 							<option [value]="cat">{{ cat }}</option>
 						}
+					</select>
+					<select [value]="filterMonth()" (change)="filterMonth.set($any($event.target).value)" aria-label="Filter by month">
+						<option value="All">All Months</option>
+						@for (m of availableMonths(); track m) {
+							<option [value]="m">{{ formatMonthLabel(m) }}</option>
+						}
+					</select>
+					<select [value]="sortBy()" (change)="sortBy.set($any($event.target).value)" aria-label="Sort transactions">
+						<option value="date-desc">Newest First</option>
+						<option value="date-asc">Oldest First</option>
+						<option value="amount-desc">Highest Amount</option>
+						<option value="amount-asc">Lowest Amount</option>
 					</select>
 				</div>
 			</div>
@@ -144,12 +161,12 @@
 								<th>Date</th>
 								<th>Type</th>
 								<th class="text-right">Amount</th>
-								<th class="text-right">Action</th>
+								<th class="text-right">Actions</th>
 							</tr>
 						</thead>
 						<tbody>
 							@for (tx of filteredTransactions(); track tx.id) {
-								<tr>
+								<tr [class.editing-row]="editingId() === tx.id">
 									<td>
 										<div class="tx-title-cell">
 											<span class="tx-badge" [class.income]="tx.type === 'Income'" [class.expense]="tx.type === 'Expense'">
@@ -171,19 +188,33 @@
 										</span>
 									</td>
 									<td class="text-right">
-										<b [class.positive]="tx.type === 'Income'" [class.negative]="tx.type === 'Expense'">
+										<b class="amount-cell" [class.positive]="tx.type === 'Income'" [class.negative]="tx.type === 'Expense'">
 											{{ tx.type === 'Income' ? '+' : '-' }}₹{{ tx.amount.toLocaleString('en-IN') }}
 										</b>
 									</td>
 									<td class="text-right">
-										<button type="button" class="delete-btn" (click)="deleteTransaction(tx)" title="Delete transaction">
-											✕
-										</button>
+										<div class="row-actions">
+											<button type="button" class="edit-btn" (click)="startEdit(tx)" title="Edit transaction" aria-label="Edit transaction">
+												✎
+											</button>
+											<button type="button" class="delete-btn" (click)="deleteTransaction(tx)" title="Delete transaction" aria-label="Delete transaction">
+												✕
+											</button>
+										</div>
 									</td>
 								</tr>
 							}
 						</tbody>
 					</table>
+				</div>
+				<div class="table-footer">
+					<span>Showing <b>{{ filteredTransactions().length }}</b> of {{ transactions().length }} transactions</span>
+					<span>
+						Filtered Net:
+						<b [class.positive]="filteredNet() >= 0" [class.negative]="filteredNet() < 0">
+							{{ filteredNet() >= 0 ? '+' : '-' }}₹{{ Math.abs(filteredNet()).toLocaleString('en-IN') }}
+						</b>
+					</span>
 				</div>
 			}
 		</section>

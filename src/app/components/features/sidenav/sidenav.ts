@@ -40,6 +40,10 @@ export class Sidenav {
     return this.authService.getUsername() ?? 'Guest';
   }
 
+  protected get userRole(): string {
+    return this.authService.getRole() ?? 'Personal account';
+  }
+
   protected get initials(): string {
     const name = this.userName;
     if (!name || name === 'Guest') return 'G';
