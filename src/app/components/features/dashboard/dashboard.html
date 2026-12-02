@@ -4,36 +4,66 @@
 		<header class="dashboard-header">
 			<div>
 				<p class="eyebrow">{{ formattedDate() }}</p>
-				<h1>Good morning, {{ username() }}</h1>
-				<p class="subtitle">Here is your spending snapshot for this month.</p>
+				<h1>{{ greeting() }}, {{ username() }}</h1>
+				<p class="subtitle">Here is your financial pulse and spending snapshot.</p>
 			</div>
-			<button class="add-button" type="button" (click)="openAddExpense()">
-				<span aria-hidden="true">+</span> Add expense
-			</button>
+			<div class="header-actions">
+				<button class="secondary-button" type="button" (click)="openAddExpense('Income')">
+					<span aria-hidden="true">+</span> Add income
+				</button>
+				<button class="add-button" type="button" (click)="openAddExpense('Expense')">
+					<span aria-hidden="true">+</span> Add expense
+				</button>
+			</div>
 		</header>
 
 		@if (expenseSuccess()) {
 			<div class="success-banner" role="status">
-				<span aria-hidden="true">✓</span>
+				<span class="banner-check" aria-hidden="true">✓</span>
 				<span>{{ expenseSuccess() }}</span>
 			</div>
 		}
 
 		<section class="summary-grid" aria-label="Expense summary">
 			<article class="summary-card">
-				<span class="card-icon green">₹</span>
-				<p>Total balance</p>
+				<div class="card-top-row">
+					<span class="card-icon green">₹</span>
+					<span class="trend-pill" [class.positive]="netBalance() >= 0" [class.negative]="netBalance() < 0">
+						{{ netBalance() >= 0 ? 'Surplus' : 'Deficit' }}
+					</span>
+				</div>
+				<p>Net balance</p>
 				<strong>₹{{ netBalance().toLocaleString('en-IN') }}</strong>
-				<small class="positive">Net balance</small>
+				<small [class.positive]="netBalance() >= 0" [class.negative]="netBalance() < 0">
+					Savings rate: {{ savingsRate() }}%
+				</small>
 			</article>
+
 			<article class="summary-card">
-				<span class="card-icon orange">↗</span>
-				<p>Monthly spending</p>
+				<div class="card-top-row">
+					<span class="card-icon mint">↓</span>
+					<span class="trend-pill positive">Inflow</span>
+				</div>
+				<p>Total income</p>
+				<strong>₹{{ totalIncome().toLocaleString('en-IN') }}</strong>
+				<small class="positive">Logged receipts</small>
+			</article>
+
+			<article class="summary-card">
+				<div class="card-top-row">
+					<span class="card-icon orange">↑</span>
+					<span class="trend-pill negative">Outflow</span>
+				</div>
+				<p>Total spending</p>
 				<strong>₹{{ totalExpenses().toLocaleString('en-IN') }}</strong>
 				<small class="negative">Logged expenses</small>
 			</article>
+
 			<article class="summary-card">
-				<span class="card-icon blue">▣</span>
+				<div class="card-top-row">
+					<span class="card-icon blue">▣</span>
+					<span class="trend-pill neutral">Activity</span>
+				</div>
 				<p>Transactions logged</p>
 				<strong>{{ totalTransactions() }}</strong>
 				<small class="positive">Total records</small>
@@ -44,26 +74,39 @@
 			<div class="section-heading">
 				<div>
 					<h2 id="chart-title">Payments &amp; receipts</h2>
-					<p>Track your activity across the last six months.</p>
+					<p>Hover over bars to inspect monthly inflow vs. outflow.</p>
 				</div>
-				<div class="legend"><span class="payment-key"></span>Payments <span class="receipt-key"></span>Receipts</div>
+				<div class="legend">
+					<span class="legend-item"><i class="payment-key"></i>Payments</span>
+					<span class="legend-item"><i class="receipt-key"></i>Receipts</span>
+				</div>
 			</div>
-			@if (chartData().length === 0) {
+
+			@if (isLoading()) {
+				<div class="empty-chart">
+					<p>Loading cashflow trends...</p>
+				</div>
+			} @else if (chartData().length === 0) {
 				<div class="empty-chart">
 					<p>No payment or receipt activity recorded yet for your account.</p>
+					<button type="button" class="inline-add-btn" (click)="openAddExpense('Expense')">+ Log your first transaction</button>
 				</div>
 			} @else {
 				<div class="chart" aria-label="Bar chart showing payments and receipts">
-					<div class="y-axis"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
+					<div class="y-axis">
+						@for (tick of yAxisTicks(); track $index) {
+							<span>{{ tick }}</span>
+						}
+					</div>
 					<div class="chart-area">
 						<div class="grid-lines"><i></i><i></i><i></i><i></i><i></i></div>
 						@for (data of chartData(); track data.month) {
-							<div class="bars">
+							<div class="month-column">
 								<div class="bar-group">
-									<span class="bar payment" [style.height.%]="data.payments"></span>
-									<span class="bar receipt" [style.height.%]="data.receipts"></span>
+									<div class="bar payment" [style.height.%]="data.payments" [attr.data-tooltip]="'Payments: ₹' + data.paymentsRaw.toLocaleString('en-IN')"></div>
+									<div class="bar receipt" [style.height.%]="data.receipts" [attr.data-tooltip]="'Receipts: ₹' + data.receiptsRaw.toLocaleString('en-IN')"></div>
 								</div>
-								<small>{{ data.month }}</small>
+								<small class="month-label">{{ data.month }}</small>
 							</div>
 						}
 					</div>
@@ -78,68 +121,116 @@
 						<h2>Recent transactions</h2>
 						<p>Your latest payments and receipts.</p>
 					</div>
-					<a routerLink="/transactions">View all</a>
+					<a routerLink="/transactions">View all →</a>
 				</div>
 				@if (recentTransactions().length === 0) {
 					<div class="empty-transactions">
 						<p>No transactions logged yet.</p>
-						<button type="button" class="inline-add-btn" (click)="openAddExpense()">+ Add your first expense</button>
+						<button type="button" class="inline-add-btn" (click)="openAddExpense('Expense')">+ Add your first expense</button>
 					</div>
 				} @else {
-					@for (tx of recentTransactions(); track tx.id) {
-						<div class="transaction">
-							<span class="transaction-icon" [ngClass]="getCategoryClass(tx.category)">
-								{{ getCategoryInitial(tx.category) }}
-							</span>
-							<div>
-								<strong>{{ tx.title }}</strong>
-								<small>{{ formatTxDate(tx.date) }} · {{ tx.category }}</small>
+					<div class="tx-list">
+						@for (tx of recentTransactions(); track tx.id) {
+							<div class="transaction">
+								<span class="transaction-icon" [ngClass]="getCategoryClass(tx.category)">
+									{{ getCategoryInitial(tx.category) }}
+								</span>
+								<div class="tx-meta">
+									<strong>{{ tx.title }}</strong>
+									<small>{{ formatTxDate(tx.date) }} · {{ tx.category }}</small>
+								</div>
+								<b [class.positive]="tx.type === 'Income'" [class.negative]="tx.type === 'Expense'">
+									{{ tx.type === 'Income' ? '+' : '-' }}₹{{ tx.amount.toLocaleString('en-IN') }}
+								</b>
 							</div>
-							<b [class.positive]="tx.type === 'Income'" [class.negative]="tx.type === 'Expense'">
-								{{ tx.type === 'Income' ? '+' : '-' }}₹{{ tx.amount.toLocaleString('en-IN') }}
-							</b>
-						</div>
-					}
+						}
+					</div>
 				}
 			</article>
 
-			<article class="budget-card">
-				<div class="section-heading">
-					<div>
-						<h2>Monthly budget</h2>
-						<p>Keep your spending on track.</p>
+			<div class="side-stack">
+				<article class="budget-card">
+					<div class="section-heading">
+						<div>
+							<h2>Monthly budget</h2>
+							<p>Keep your spending on track.</p>
+						</div>
+						@if (totalBudget() > 0) {
+							<strong class="budget-pct" [class.over]="budgetPercentage() >= 90">{{ budgetPercentage() }}%</strong>
+						} @else {
+							<a routerLink="/budgets" class="set-budget-link">Set budget →</a>
+						}
 					</div>
-					@if (totalBudget() > 0) {
-						<strong>{{ budgetPercentage() }}%</strong>
+					<div class="progress">
+						<span [style.width.%]="budgetPercentage()" [class.over]="budgetPercentage() >= 90"></span>
+					</div>
+					<div class="budget-meta">
+						<span>₹{{ totalSpent().toLocaleString('en-IN') }} spent</span>
+						@if (totalBudget() > 0) {
+							<span>₹{{ totalBudget().toLocaleString('en-IN') }} limit</span>
+						} @else {
+							<span>No limit configured</span>
+						}
+					</div>
+				</article>
+
+				<article class="categories-card">
+					<div class="section-heading">
+						<div>
+							<h2>Top categories</h2>
+							<p>Where your money goes.</p>
+						</div>
+						<a routerLink="/reports">Details →</a>
+					</div>
+					@if (topCategories().length === 0) {
+						<p class="empty-mini">Log expenses to see your top categories.</p>
 					} @else {
-						<a routerLink="/budgets" class="set-budget-link">Set budget</a>
+						<div class="mini-cat-list">
+							@for (cat of topCategories(); track cat.category) {
+								<div class="mini-cat-row">
+									<div class="mini-cat-labels">
+										<span>{{ cat.category }}</span>
+										<b>₹{{ cat.total.toLocaleString('en-IN') }} <small>({{ cat.percentage }}%)</small></b>
+									</div>
+									<div class="mini-bar">
+										<div class="mini-fill" [style.width.%]="cat.percentage"></div>
+									</div>
+								</div>
+							}
+						</div>
 					}
-				</div>
-				<div class="progress">
-					<span [style.width.%]="budgetPercentage()"></span>
-				</div>
-				<div class="budget-meta">
-					<span>₹{{ totalSpent().toLocaleString('en-IN') }} spent</span>
-					@if (totalBudget() > 0) {
-						<span>₹{{ totalBudget().toLocaleString('en-IN') }} limit</span>
-					} @else {
-						<span>No limit configured</span>
-					}
-				</div>
-			</article>
+				</article>
+			</div>
 		</section>
 	</main>
 
-	<!-- Add Expense Modal Dialog -->
+	<!-- Add Transaction Modal Dialog -->
 	@if (showAddModal()) {
 		<div class="modal-backdrop" (click)="closeAddExpense()">
 			<div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-labelledby="modal-title" aria-modal="true">
 				<div class="modal-header">
 					<div>
-						<h2 id="modal-title">Add Expense</h2>
-						<p class="modal-subtitle">Log a new outgoing expense to your tracker.</p>
+						<h2 id="modal-title">Log Transaction</h2>
+						<p class="modal-subtitle">Record a new expense or income entry.</p>
 					</div>
 					<button type="button" class="close-btn" (click)="closeAddExpense()" aria-label="Close dialog">✕</button>
+				</div>
+
+				<div class="type-switcher" role="group" aria-label="Transaction type">
+					<button
+						type="button"
+						[class.active]="expenseForm.controls.type.value === 'Expense'"
+						(click)="setModalType('Expense')"
+					>
+						↑ Expense
+					</button>
+					<button
+						type="button"
+						[class.active]="expenseForm.controls.type.value === 'Income'"
+						(click)="setModalType('Income')"
+					>
+						↓ Income
+					</button>
 				</div>
 
 				@if (expenseError()) {
@@ -150,7 +241,7 @@
 					<div class="form-grid">
 						<div class="field field-full">
 							<label for="exp-title">Title / Merchant *</label>
-							<input id="exp-title" type="text" formControlName="title" placeholder="e.g. Fresh Market, Dinner, Petrol, Rent" />
+							<input id="exp-title" type="text" formControlName="title" placeholder="e.g. Fresh Market, Monthly Salary, Rent" />
 						</div>
 						<div class="field">
 							<label for="exp-amount">Amount (₹) *</label>
@@ -159,7 +250,7 @@
 						<div class="field">
 							<label for="exp-category">Category *</label>
 							<select id="exp-category" formControlName="category">
-								@for (cat of categories; track cat) {
+								@for (cat of availableCategories(); track cat) {
 									<option [value]="cat">{{ cat }}</option>
 								}
 							</select>
@@ -177,7 +268,7 @@
 					<div class="modal-actions">
 						<button type="button" class="cancel-button" (click)="closeAddExpense()">Cancel</button>
 						<button type="submit" class="submit-button" [disabled]="isSavingExpense()">
-							{{ isSavingExpense() ? 'Saving...' : 'Save Expense' }}
+							{{ isSavingExpense() ? 'Saving...' : 'Save ' + expenseForm.controls.type.value }}
 						</button>
 					</div>
 				</form>

@@ -5,7 +5,7 @@
 			<div>
 				<p class="eyebrow">Workspace / Financial Planning</p>
 				<h1>Budgets &amp; Limits</h1>
-				<p class="subtitle">Set category thresholds to keep your spending on target.</p>
+				<p class="subtitle">Set category thresholds and monitor your daily safe-spend pace.</p>
 			</div>
 			<button class="primary-button" type="button" (click)="toggleSetForm()">
 				<span aria-hidden="true">{{ showSetForm() ? '✕' : '+' }}</span>
@@ -15,6 +15,18 @@
 
 		@if (errorMessage()) {
 			<div class="error-banner" role="alert">{{ errorMessage() }}</div>
+		}
+
+		@if (alertBudgets().length > 0) {
+			<div class="alert-banner" role="status">
+				<span class="alert-icon" aria-hidden="true">!</span>
+				<div>
+					<strong>Budget Attention Needed:</strong>
+					@for (ab of alertBudgets(); track ab.id; let last = $last) {
+						<span>{{ ab.category }} ({{ ab.percentage }}%){{ last ? '' : ', ' }}</span>
+					}
+				</div>
+			</div>
 		}
 
 		<!-- Set / Edit Budget Form -->
@@ -55,7 +67,7 @@
 		<section class="overview-card">
 			<div class="overview-main">
 				<div>
-					<span class="badge-pill">This Month</span>
+					<span class="badge-pill">This Month · {{ remainingDaysInMonth() }} days left</span>
 					<h2>Total Monthly Spending vs. Budget</h2>
 					<p class="overview-subtitle">Consolidated expenditure across all budgeted categories.</p>
 				</div>
@@ -66,9 +78,9 @@
 			</div>
 
 			<div class="progress-bar-large">
-				<div 
-					class="progress-fill" 
-					[class]="getStatusClass(overallPercentage())" 
+				<div
+					class="progress-fill"
+					[class]="getStatusClass(overallPercentage())"
 					[style.width.%]="overallPercentage()"></div>
 			</div>
 
@@ -87,8 +99,25 @@
 						₹{{ totalRemaining().toLocaleString('en-IN') }}
 					</b>
 				</div>
+				<div>
+					<span>Daily Safe Spend</span>
+					<b class="positive">₹{{ dailySafeSpend().toLocaleString('en-IN') }}/day</b>
+				</div>
 			</div>
 		</section>
+
+		@if (unbudgetedCategories().length > 0 && !isLoading()) {
+			<section class="quick-add-strip">
+				<span class="quick-label">Quick-add limit:</span>
+				<div class="quick-chips">
+					@for (cat of unbudgetedCategories(); track cat) {
+						<button type="button" class="quick-chip" (click)="toggleSetForm(undefined, cat)">
+							+ {{ cat }}
+						</button>
+					}
+				</div>
+			</section>
+		}
 
 		<!-- Category Cards Grid -->
 		<section class="section-title">
@@ -116,9 +145,9 @@
 						</div>
 
 						<div class="progress-bar-sm">
-							<div 
-								class="progress-fill" 
-								[class]="getStatusClass(b.percentage)" 
+							<div
+								class="progress-fill"
+								[class]="getStatusClass(b.percentage)"
 								[style.width.%]="b.percentage > 100 ? 100 : b.percentage"></div>
 						</div>
 
@@ -131,8 +160,8 @@
 								}
 							</span>
 							<div class="actions">
-								<button type="button" class="btn-icon" (click)="toggleSetForm(b)" title="Edit budget limit">✎</button>
-								<button type="button" class="btn-icon delete" (click)="deleteBudget(b)" title="Delete budget">✕</button>
+								<button type="button" class="btn-icon" (click)="toggleSetForm(b)" title="Edit budget limit" aria-label="Edit budget limit">✎</button>
+								<button type="button" class="btn-icon delete" (click)="deleteBudget(b)" title="Delete budget" aria-label="Delete budget">✕</button>
 							</div>
 						</div>
 					</article>

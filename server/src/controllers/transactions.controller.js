@@ -77,6 +77,55 @@ async function createTransaction(req, res) {
 }
 
 /**
+ * Updates an existing transaction owned by the authenticated user.
+ *
+ * @param {import('express').Request} req - Express request with params { id } and updated fields.
+ * @param {import('express').Response} res - Express response returning the updated transaction.
+ * @returns {Promise<void>}
+ */
+async function updateTransaction(req, res) {
+  const { id } = req.params;
+  const { title, amount, type = 'Expense', category, date, notes } = req.body;
+  const userId = resolveUserId(req);
+
+  if (!userId) {
+    res.status(401).json({ message: 'Authentication is required.' });
+    return;
+  }
+
+  if (!title || !amount || !category) {
+    res.status(400).json({ message: 'Title, amount, and category are required.' });
+    return;
+  }
+
+  const parsedAmount = parseFloat(amount);
+  if (isNaN(parsedAmount) || parsedAmount <= 0) {
+    res.status(400).json({ message: 'Amount must be a positive number.' });
+    return;
+  }
+
+  try {
+    const txDate = date ? new Date(date) : new Date();
+    const result = await pool.query(
+      `UPDATE transactions
+       SET title = $1, amount = $2, type = $3, category = $4, date = $5, notes = $6
+       WHERE id = $7 AND user_id = $8
+       RETURNING id, user_id, title, amount::float, type, category,
+                 TO_CHAR(date, 'YYYY-MM-DD') as date, notes, created_at`,
+      [title.trim(), parsedAmount, type, category.trim(), txDate, notes ? notes.trim() : '', id, userId]
+    );
+    if (result.rowCount === 0) {
+      res.status(404).json({ message: 'Transaction not found.' });
+      return;
+    }
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error updating transaction:', error);
+    res.status(500).json({ message: 'Unable to update transaction right now.' });
+  }
+}
+
+/**
  * Deletes a transaction owned by the authenticated user.
  * Ensures users can only delete transactions that belong to their verified JWT user ID.
  *
@@ -114,5 +163,6 @@ module.exports = {
   deleteTransaction,
   getTransactions,
   resolveUserId,
+  updateTransaction,
 };
 
