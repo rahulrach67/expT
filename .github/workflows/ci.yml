@@ -2,9 +2,9 @@ name: Docker Compose CI
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "rahul-main", "master" ]
   pull_request:
-    branches: [ "main", "master" ]
+    branches: [ "rahul-main", "master" ]
 
 jobs:
   build-and-test:
