@@ -6,7 +6,7 @@ import { AuthService } from '../../../services/auth.service';
 @Component({
   imports: [ReactiveFormsModule],
   selector: 'app-login',
-  styleUrl: './login.css',
+  styleUrl: './login.scss',
   templateUrl: './login.html',
 })
 export class Login {

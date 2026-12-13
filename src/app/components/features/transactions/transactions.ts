@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Sidenav } from '../sidenav/sidenav';
 import { Transaction, TransactionService } from '../../../services/transaction.service';
@@ -8,20 +9,32 @@ export type SortOption = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc'
 @Component({
   imports: [ReactiveFormsModule, Sidenav],
   selector: 'app-transactions',
-  styleUrl: './transactions.css',
+  styleUrl: './transactions.scss',
   templateUrl: './transactions.html',
 })
 export class Transactions {
   private readonly txService = inject(TransactionService);
   protected readonly Math = Math;
 
-  protected readonly isLoading = signal(true);
   protected readonly isSaving = signal(false);
-  protected readonly errorMessage = signal('');
+  protected readonly actionError = signal('');
   protected readonly successMessage = signal('');
-  protected readonly transactions = signal<Transaction[]>([]);
   protected readonly showAddForm = signal(false);
   protected readonly editingId = signal<number | null>(null);
+
+  protected readonly transactionsResource = rxResource({
+    stream: () => this.txService.getTransactions(),
+    defaultValue: [] as Transaction[],
+  });
+
+  protected readonly transactions = computed(() => this.transactionsResource.value());
+  protected readonly isLoading = computed(() => this.transactionsResource.isLoading());
+  protected readonly errorMessage = computed(() => {
+    const manualErr = this.actionError();
+    if (manualErr) return manualErr;
+    const resErr = this.transactionsResource.error() as { error?: { message?: string } } | undefined;
+    return resErr ? (resErr.error?.message ?? 'Unable to load transactions.') : '';
+  });
 
   protected readonly filterType = signal<'All' | 'Expense' | 'Income'>('All');
   protected readonly filterCategory = signal<string>('All');
@@ -120,23 +133,11 @@ export class Transactions {
     )
   );
 
-  constructor() {
-    this.loadTransactions();
-  }
+  constructor() {}
 
   loadTransactions(): void {
-    this.isLoading.set(true);
-    this.errorMessage.set('');
-    this.txService.getTransactions().subscribe({
-      next: (data) => {
-        this.transactions.set(data);
-        this.isLoading.set(false);
-      },
-      error: (err: { error?: { message?: string } }) => {
-        this.errorMessage.set(err.error?.message ?? 'Unable to load transactions.');
-        this.isLoading.set(false);
-      },
-    });
+    this.actionError.set('');
+    this.transactionsResource.reload();
   }
 
   toggleAddForm(): void {
@@ -158,7 +159,7 @@ export class Transactions {
 
   startEdit(tx: Transaction): void {
     this.editingId.set(tx.id);
-    this.errorMessage.set('');
+    this.actionError.set('');
     this.txForm.reset({
       title: tx.title,
       amount: tx.amount,
@@ -186,7 +187,7 @@ export class Transactions {
     if (!val.amount || val.amount <= 0) return;
 
     this.isSaving.set(true);
-    this.errorMessage.set('');
+    this.actionError.set('');
 
     const payload = {
       title: val.title.trim(),
@@ -201,27 +202,27 @@ export class Transactions {
     if (currentEditId !== null) {
       this.txService.updateTransaction(currentEditId, payload).subscribe({
         next: (updated) => {
-          this.transactions.update((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+          this.transactionsResource.update((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
           this.isSaving.set(false);
           this.showAddForm.set(false);
           this.editingId.set(null);
           this.flashSuccess(`Updated "${updated.title}".`);
         },
         error: (err: { error?: { message?: string } }) => {
-          this.errorMessage.set(err.error?.message ?? 'Unable to update transaction.');
+          this.actionError.set(err.error?.message ?? 'Unable to update transaction.');
           this.isSaving.set(false);
         },
       });
     } else {
       this.txService.createTransaction(payload).subscribe({
         next: (created) => {
-          this.transactions.update((prev) => [created, ...prev]);
+          this.transactionsResource.update((prev) => [created, ...prev]);
           this.isSaving.set(false);
           this.showAddForm.set(false);
           this.flashSuccess(`Added "${created.title}".`);
         },
         error: (err: { error?: { message?: string } }) => {
-          this.errorMessage.set(err.error?.message ?? 'Unable to save transaction.');
+          this.actionError.set(err.error?.message ?? 'Unable to save transaction.');
           this.isSaving.set(false);
         },
       });
@@ -233,14 +234,14 @@ export class Transactions {
 
     this.txService.deleteTransaction(tx.id).subscribe({
       next: () => {
-        this.transactions.update((prev) => prev.filter((t) => t.id !== tx.id));
+        this.transactionsResource.update((prev) => prev.filter((t) => t.id !== tx.id));
         if (this.editingId() === tx.id) {
           this.cancelForm();
         }
         this.flashSuccess(`Deleted "${tx.title}".`);
       },
       error: (err: { error?: { message?: string } }) => {
-        this.errorMessage.set(err.error?.message ?? 'Unable to delete transaction.');
+        this.actionError.set(err.error?.message ?? 'Unable to delete transaction.');
       },
     });
   }

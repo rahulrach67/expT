@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { Sidenav } from '../sidenav/sidenav';
 import { ReportPeriod, ReportService, ReportsSummary } from '../../../services/report.service';
 
@@ -7,16 +8,31 @@ export type UiPeriod = 'This Month' | 'Last 3 Months' | 'All Time';
 @Component({
   imports: [Sidenav],
   selector: 'app-reports',
-  styleUrl: './reports.css',
+  styleUrl: './reports.scss',
   templateUrl: './reports.html',
 })
 export class Reports {
   private readonly reportService = inject(ReportService);
 
-  protected readonly isLoading = signal(true);
-  protected readonly errorMessage = signal('');
-  protected readonly reportData = signal<ReportsSummary | null>(null);
   protected readonly selectedPeriod = signal<UiPeriod>('All Time');
+
+  private readonly periodMap: Record<UiPeriod, ReportPeriod> = {
+    'This Month': 'month',
+    'Last 3 Months': '3months',
+    'All Time': 'all',
+  };
+
+  protected readonly reportResource = rxResource({
+    params: () => this.selectedPeriod(),
+    stream: ({ params }) => this.reportService.getSummary(this.periodMap[params]),
+  });
+
+  protected readonly reportData = computed<ReportsSummary | null>(() => this.reportResource.value() ?? null);
+  protected readonly isLoading = computed(() => this.reportResource.isLoading());
+  protected readonly errorMessage = computed(() => {
+    const err = this.reportResource.error() as { error?: { message?: string } } | undefined;
+    return err ? (err.error?.message ?? 'Unable to load financial reports.') : '';
+  });
 
   private readonly palette = [
     '#176b4d',
@@ -62,35 +78,14 @@ export class Reports {
     });
   });
 
-  constructor() {
-    this.loadReport();
-  }
+  constructor() {}
 
   selectPeriod(period: UiPeriod): void {
-    if (this.selectedPeriod() === period) return;
     this.selectedPeriod.set(period);
-    this.loadReport();
   }
 
   loadReport(): void {
-    this.isLoading.set(true);
-    this.errorMessage.set('');
-    const periodMap: Record<UiPeriod, ReportPeriod> = {
-      'This Month': 'month',
-      'Last 3 Months': '3months',
-      'All Time': 'all',
-    };
-
-    this.reportService.getSummary(periodMap[this.selectedPeriod()]).subscribe({
-      next: (res) => {
-        this.reportData.set(res);
-        this.isLoading.set(false);
-      },
-      error: (err: { error?: { message?: string } }) => {
-        this.errorMessage.set(err.error?.message ?? 'Unable to load financial reports.');
-        this.isLoading.set(false);
-      },
-    });
+    this.reportResource.reload();
   }
 
   getBarHeight(amount: number): number {
