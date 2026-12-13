@@ -1,4 +1,5 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -20,7 +21,7 @@ export interface DashboardTransactionItem {
 @Component({
   imports: [CommonModule, ReactiveFormsModule, RouterLink, Sidenav],
   selector: 'app-dashboard',
-  styleUrl: './dashboard.css',
+  styleUrl: './dashboard.scss',
   templateUrl: './dashboard.html',
 })
 export class Dashboard {
@@ -30,13 +31,22 @@ export class Dashboard {
   private readonly authService = inject(AuthService);
 
   protected readonly showAddModal = signal(false);
-  protected readonly isLoading = signal(true);
   protected readonly isSavingExpense = signal(false);
   protected readonly expenseError = signal('');
   protected readonly expenseSuccess = signal('');
 
-  protected readonly reportData = signal<ReportsSummary | null>(null);
-  protected readonly budgets = signal<Budget[]>([]);
+  protected readonly reportResource = rxResource({
+    stream: () => this.reportService.getSummary('all'),
+  });
+
+  protected readonly budgetsResource = rxResource({
+    stream: () => this.budgetService.getBudgets(),
+    defaultValue: [] as Budget[],
+  });
+
+  protected readonly isLoading = computed(() => this.reportResource.isLoading());
+  protected readonly reportData = computed<ReportsSummary | null>(() => this.reportResource.value() ?? null);
+  protected readonly budgets = computed(() => this.budgetsResource.value());
 
   protected readonly expenseCategories = [
     'Food',
@@ -141,28 +151,11 @@ export class Dashboard {
     return [];
   });
 
-  constructor() {
-    this.loadDashboardData();
-  }
+  constructor() {}
 
   loadDashboardData(): void {
-    this.isLoading.set(true);
-    this.reportService.getSummary('all').subscribe({
-      next: (res) => {
-        this.reportData.set(res);
-        this.isLoading.set(false);
-      },
-      error: () => {
-        this.isLoading.set(false);
-      },
-    });
-
-    this.budgetService.getBudgets().subscribe({
-      next: (b) => {
-        this.budgets.set(b);
-      },
-      error: () => {},
-    });
+    this.reportResource.reload();
+    this.budgetsResource.reload();
   }
 
   setModalType(type: 'Expense' | 'Income'): void {

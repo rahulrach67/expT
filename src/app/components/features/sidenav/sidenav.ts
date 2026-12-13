@@ -6,7 +6,7 @@ import { UserService } from '../../masters/users/user.service';
 @Component({
   imports: [RouterLink, RouterLinkActive],
   selector: 'app-sidenav',
-  styleUrl: './sidenav.css',
+  styleUrl: './sidenav.scss',
   templateUrl: './sidenav.html',
 })
 export class Sidenav {

@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Sidenav } from '../sidenav/sidenav';
 import { Budget, BudgetService } from '../../../services/budget.service';
@@ -6,17 +7,29 @@ import { Budget, BudgetService } from '../../../services/budget.service';
 @Component({
   imports: [ReactiveFormsModule, Sidenav],
   selector: 'app-budgets',
-  styleUrl: './budgets.css',
+  styleUrl: './budgets.scss',
   templateUrl: './budgets.html',
 })
 export class Budgets {
   private readonly budgetService = inject(BudgetService);
 
-  protected readonly isLoading = signal(true);
   protected readonly isSaving = signal(false);
-  protected readonly errorMessage = signal('');
-  protected readonly budgets = signal<Budget[]>([]);
+  protected readonly actionError = signal('');
   protected readonly showSetForm = signal(false);
+
+  protected readonly budgetsResource = rxResource({
+    stream: () => this.budgetService.getBudgets(),
+    defaultValue: [] as Budget[],
+  });
+
+  protected readonly budgets = computed(() => this.budgetsResource.value());
+  protected readonly isLoading = computed(() => this.budgetsResource.isLoading());
+  protected readonly errorMessage = computed(() => {
+    const manualErr = this.actionError();
+    if (manualErr) return manualErr;
+    const resErr = this.budgetsResource.error() as { error?: { message?: string } } | undefined;
+    return resErr ? (resErr.error?.message ?? 'Unable to load budgets.') : '';
+  });
 
   protected readonly categories = [
     'Food',
@@ -72,23 +85,11 @@ export class Budgets {
     return this.categories.filter((c) => !existing.has(c.toLowerCase()));
   });
 
-  constructor() {
-    this.loadBudgets();
-  }
+  constructor() {}
 
   loadBudgets(): void {
-    this.isLoading.set(true);
-    this.errorMessage.set('');
-    this.budgetService.getBudgets().subscribe({
-      next: (data) => {
-        this.budgets.set(data);
-        this.isLoading.set(false);
-      },
-      error: (err: { error?: { message?: string } }) => {
-        this.errorMessage.set(err.error?.message ?? 'Unable to load budgets.');
-        this.isLoading.set(false);
-      },
-    });
+    this.actionError.set('');
+    this.budgetsResource.reload();
   }
 
   toggleSetForm(existing?: Budget, presetCategory?: string): void {
@@ -121,7 +122,7 @@ export class Budgets {
     if (!val.monthly_limit || val.monthly_limit <= 0) return;
 
     this.isSaving.set(true);
-    this.errorMessage.set('');
+    this.actionError.set('');
 
     this.budgetService
       .saveBudget({
@@ -135,7 +136,7 @@ export class Budgets {
           this.loadBudgets();
         },
         error: (err: { error?: { message?: string } }) => {
-          this.errorMessage.set(err.error?.message ?? 'Unable to save budget.');
+          this.actionError.set(err.error?.message ?? 'Unable to save budget.');
           this.isSaving.set(false);
         },
       });
@@ -146,10 +147,10 @@ export class Budgets {
 
     this.budgetService.deleteBudget(budget.id).subscribe({
       next: () => {
-        this.budgets.update((prev) => prev.filter((b) => b.id !== budget.id));
+        this.budgetsResource.update((prev) => prev.filter((b) => b.id !== budget.id));
       },
       error: (err: { error?: { message?: string } }) => {
-        this.errorMessage.set(err.error?.message ?? 'Unable to delete budget.');
+        this.actionError.set(err.error?.message ?? 'Unable to delete budget.');
       },
     });
   }
