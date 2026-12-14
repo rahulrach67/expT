@@ -16,13 +16,18 @@ async function listUsers() {
 }
 
 async function createUser({ username, email, passwordHash, role }) {
-  console.log('Creating user with role:', username, email, passwordHash,role);  
-  const result = await pool.query(
-    'INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, username, email, role, created_at',
-    [username, email, passwordHash, role],
-  );
-  console.log('User created:', result.rows[0]);
-  return result.rows[0];
+  console.log('Creating user with role:', username, email, role);
+  try {
+    const result = await pool.query(
+      'INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, username, email, role, created_at',
+      [username, email, passwordHash, role],
+    );
+    console.log('User created:', result.rows[0]);
+    return result.rows[0];
+  } catch (error) {
+    console.error('Error creating user in database:', error);
+    throw error;
+  }
 }
 
 async function updateUser(id, { username, email, passwordHash, role }) {
