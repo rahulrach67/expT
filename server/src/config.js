@@ -23,7 +23,7 @@ const config = {
   /** JWT default token expiration time string (e.g. '8h', '1d', '60m') */
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '8h',
   /** PostgreSQL connection URI */
-  databaseUrl: process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/demo',
+  databaseUrl: 'postgresql://postgres1:MqnbASYewOO5JBTxaQAAUXco7K5zb6nR@dpg-dcfq0tutlv9c73ee4qt0-a.oregon-postgres.render.com/demo_r8cl' || 'postgres://postgres:postgres@localhost:5432/demo',
 };
 
 module.exports = { config };
