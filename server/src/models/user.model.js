@@ -21,6 +21,7 @@ async function createUser({ username, email, passwordHash, role }) {
     'INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, username, email, role, created_at',
     [username, email, passwordHash, role],
   );
+  console.log('User created:', result.rows[0]);
   return result.rows[0];
 }
 
